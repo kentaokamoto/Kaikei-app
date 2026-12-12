@@ -1,0 +1,2058 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>家計・ライフイベント資金 シミュレーター</title>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            paypay: {
+              red: '#FF0033',
+              dark: '#E6002E',
+              soft: '#FFF0F3',
+            },
+            line: {
+              green: '#06C755',
+              dark: '#05B34C',
+              soft: '#E8F9EF',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #E9EEF4;
+      color: #111827;
+      overflow-x: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* スマホ向け太めで操作しやすいレンジスライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      background: #E2E8F0;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #FF0033;
+      cursor: pointer;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(255, 0, 51, 0.35);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.15);
+    }
+    input[type="range"].slider-green::-webkit-slider-thumb {
+      background: #06C755;
+      box-shadow: 0 2px 6px rgba(6, 199, 85, 0.35);
+    }
+    input[type="range"].slider-slate::-webkit-slider-thumb {
+      background: #334155;
+      box-shadow: 0 2px 6px rgba(51, 65, 85, 0.3);
+    }
+    /* ボトムシートアニメーション */
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .animate-sheet-up {
+      animation: slideUp 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    /* セーフエリア対応 */
+    .pb-safe-nav {
+      padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+    }
+    .bottom-nav-safe {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-rose-100 selection:text-rose-900">
+
+  <!-- モバイルアプリシェル（PCでは最大430pxの中央モバイルフレーム、スマホでは100%幅） -->
+  <div class="min-h-screen w-full max-w-[430px] mx-auto bg-[#F4F6F9] shadow-2xl relative flex flex-col">
+
+    <!-- トースト通知（画面上部フローティング） -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-200 opacity-0 -translate-y-2 w-[90%] max-w-[390px]">
+      <div class="flex items-center justify-center gap-2 bg-slate-900/95 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-lg backdrop-blur-xs">
+        <span class="w-4 h-4 rounded-full bg-[#06C755] text-white flex items-center justify-center text-[10px]">✓</span>
+        <span id="toastMessage">更新しました</span>
+      </div>
+    </div>
+
+    <!-- 1. 固定トップバー（PayPay / LINE風コンパクトヘッダー） -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-[#FF0033] text-white flex items-center justify-center font-extrabold text-sm shadow-xs shrink-0">
+          ¥
+        </div>
+        <div class="truncate">
+          <h1 class="text-[14px] font-bold text-slate-900 leading-tight truncate">家計イベント資金</h1>
+          <p class="text-[10px] text-slate-500 leading-tight">36ヶ月 貯蓄シミュレーター</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- NISA合算スイッチ -->
+        <label class="inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-full cursor-pointer select-none active:scale-95 transition">
+          <input type="checkbox" id="toggleNisaOverlay" class="sr-only peer" />
+          <div class="relative w-7 h-4 bg-slate-300 rounded-full peer peer-checked:bg-[#06C755] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:after:translate-x-3"></div>
+          <span class="text-[11px] font-bold text-slate-700">NISA合算</span>
+        </label>
+
+        <!-- リセットアイコンボタン -->
+        <button id="openResetModalBtn" type="button" aria-label="初期サンプルに戻す"
+          class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-600 flex items-center justify-center transition cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- メインスクロール領域 -->
+    <main class="flex-1 px-3.5 pt-3 pb-safe-nav space-y-3.5">
+
+      <!-- 2. 常時表示ウォレット型ヒーローカード（PayPay残高カード風） -->
+      <section aria-label="収支・残高サマリー" class="rounded-[20px] bg-gradient-to-br from-[#FF0033] via-[#F20030] to-[#CC0029] text-white p-4 shadow-md relative overflow-hidden">
+        <!-- 背景装飾サークル -->
+        <div class="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/10 pointer-events-none"></div>
+        <div class="absolute -left-10 -bottom-12 w-28 h-28 rounded-full bg-black/10 pointer-events-none"></div>
+
+        <!-- 上段: 毎月の積立可能余剰 -->
+        <div class="relative flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-white/90">毎月のイベント積立余剰</span>
+              <span id="surplusStatusPill" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white backdrop-blur-xs">
+                黒字キープ
+              </span>
+            </div>
+            <div class="mt-1 flex items-baseline gap-1.5 tabular-nums">
+              <span id="heroMonthlySurplus" class="text-[28px] font-extrabold tracking-tight leading-none">¥153,000</span>
+              <span class="text-xs font-semibold text-white/85">/月</span>
+            </div>
+          </div>
+
+          <!-- 36ヶ月後着地ミニ表示 -->
+          <div class="text-right bg-black/15 rounded-xl px-2.5 py-1.5 backdrop-blur-xs shrink-0">
+            <span class="text-[10px] text-white/80 block">36ヶ月後現金</span>
+            <span id="heroFinalCash" class="text-sm font-bold tabular-nums">380.8万円</span>
+          </div>
+        </div>
+
+        <!-- 中段: 手取り・支出・NISA 3指標ピル -->
+        <div class="relative mt-3 grid grid-cols-3 gap-1.5 bg-black/15 rounded-2xl p-2 text-center backdrop-blur-xs">
+          <div>
+            <span class="text-[10px] text-white/75 block">手取り収入</span>
+            <span id="heroIncome" class="text-xs font-bold tabular-nums">50.0万円</span>
+          </div>
+          <div class="border-x border-white/15">
+            <span class="text-[10px] text-white/75 block">消費支出</span>
+            <span id="heroExpense" class="text-xs font-bold tabular-nums">24.7万円</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-white/75 block">NISA積立</span>
+            <span id="heroNisa" class="text-xs font-bold tabular-nums">10.0万円</span>
+          </div>
+        </div>
+
+        <!-- 下段: 36ヶ月間の最低残高＆防衛資金判定バッジ -->
+        <div class="relative mt-2.5 pt-2.5 border-t border-white/20 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[11px] text-white/85 shrink-0">期間最低残高:</span>
+            <span id="heroMinBalance" class="text-xs font-extrabold tabular-nums truncate">131.8万円（6ヶ月目）</span>
+          </div>
+          <span id="heroSafetyBadge" class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#06C755] text-white shadow-xs">
+            防衛資金クリア
+          </span>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 1: 推移グラフ + 指で操作しやすい月別プレビューカード -->
+      <!-- =================================================================== -->
+      <section id="panel-chart" class="tab-panel space-y-3.5">
+        <!-- グラフカード -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <h2 class="text-[14px] font-bold text-slate-900">貯蓄残高の推移（0〜36ヶ月）</h2>
+              <p class="text-[11px] text-slate-500">下のスライダーで各月の詳細を確認できます</p>
+            </div>
+            <span id="chartModeLabel" class="text-[10px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
+              現金のみ
+            </span>
+          </div>
+
+          <!-- 凡例チップ -->
+          <div class="flex flex-wrap items-center gap-3 text-[10px] font-medium text-slate-600 mb-2">
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-[#FF0033]/20 border border-[#FF0033] inline-block"></span>
+              現金残高
+            </span>
+            <span id="nisaLegendChip" class="hidden inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-[#06C755]/20 border border-[#06C755] inline-block"></span>
+              現金＋NISA累計
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#FF0033] inline-block"></span>
+              イベント月
+            </span>
+            <span class="inline-flex items-center gap-1">
+              <span class="w-3 border-t-2 border-dashed border-amber-500 inline-block"></span>
+              防衛ライン
+            </span>
+          </div>
+
+          <!-- 0x0にならない確実なレスポンシブSVGチャート -->
+          <div id="balanceSvgContainer" class="relative w-full select-none">
+            <svg id="balanceSvgChart" viewBox="0 0 360 220" class="w-full h-auto block overflow-visible" role="img" aria-label="貯蓄残高の推移グラフ"></svg>
+          </div>
+        </div>
+
+        <!-- 指で操作しやすい「月別詳細プレビューカード」 -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-bold tabular-nums" id="inspectMonthBadge">
+                12ヶ月目
+              </span>
+              <span class="text-xs font-bold text-slate-800">の残高プレビュー</span>
+            </div>
+
+            <!-- 前後月ステッパー -->
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="inspectPrevBtn" aria-label="前の月"
+                class="w-8 h-8 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer">
+                −
+              </button>
+              <button type="button" id="inspectNextBtn" aria-label="次の月"
+                class="w-8 h-8 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold flex items-center justify-center cursor-pointer">
+                ＋
+              </button>
+            </div>
+          </div>
+
+          <!-- 月選択スライダー -->
+          <div>
+            <input type="range" id="inspectMonthSlider" min="0" max="36" step="1" value="12" class="w-full" />
+            <div class="flex justify-between text-[10px] text-slate-400 font-medium mt-1 tabular-nums">
+              <span>現在</span>
+              <span>6ヶ月</span>
+              <span>12ヶ月</span>
+              <span>18ヶ月</span>
+              <span>24ヶ月</span>
+              <span>30ヶ月</span>
+              <span>36ヶ月</span>
+            </div>
+          </div>
+
+          <!-- イベント発生月のクイックジャンプチップ -->
+          <div id="quickEventJumpChips" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <!-- JSで動的生成 -->
+          </div>
+
+          <!-- 選択中の月の詳細内訳ボックス -->
+          <div id="inspectDetailBox" class="rounded-2xl bg-[#F4F6F9] p-3.5 space-y-2.5 border border-slate-200/60">
+            <!-- JSで動的描画 -->
+          </div>
+        </div>
+
+        <!-- イベント別 資金タイムライン＆残高比較バー -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-[14px] font-bold text-slate-900">イベント資金タイムライン</h3>
+              <p class="text-[10px] text-slate-500">タップするとその月をプレビューできます</p>
+            </div>
+            <span id="chartTimelineCount" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-[#FF0033]">0件</span>
+          </div>
+          <div id="chartEventTimelineList" class="space-y-2">
+            <!-- JSで動的描画 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 2: 支出記録（今月の予算進捗 ＋ 日々の支出ログ） -->
+      <!-- =================================================================== -->
+      <section id="panel-expenses" class="tab-panel hidden space-y-3.5">
+        <!-- 今月の予算消化カード -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[15px] font-bold text-slate-900">今月の支出記録</h2>
+              <p class="text-[11px] text-slate-500">毎月の予算枠に対する利用状況</p>
+            </div>
+            <button type="button" id="openAddExpenseBtn"
+              class="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#06C755] active:bg-[#05B34C] text-white text-xs font-bold shadow-xs transition cursor-pointer">
+              <span class="text-sm leading-none">＋</span> 支出を記録
+            </button>
+          </div>
+
+          <!-- 予算 vs 実績バー -->
+          <div class="rounded-2xl bg-[#F4F6F9] p-3.5 space-y-2">
+            <div class="flex items-baseline justify-between">
+              <div>
+                <span class="text-[10px] font-bold text-slate-500 block">今月の記録合計</span>
+                <span id="expenseRecordedTotal" class="text-xl font-extrabold text-slate-900 tabular-nums">¥0</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] font-bold text-slate-500 block">残り予算（予算 <span id="expenseBudgetLabel">¥247,000</span>）</span>
+                <span id="expenseRemainingTotal" class="text-sm font-extrabold text-[#06C755] tabular-nums">¥247,000</span>
+              </div>
+            </div>
+
+            <!-- プログレスバー -->
+            <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="expenseProgressBar" class="h-full bg-[#06C755] rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] text-slate-500">
+              <span id="expenseCountLabel">記録件数: 0件</span>
+              <span id="expenseUsagePercent" class="font-bold tabular-nums">消化率 0%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 支出履歴リスト -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <h3 class="text-xs font-bold text-slate-600">最近の支出履歴</h3>
+            <button type="button" id="clearExpensesBtn" class="text-[11px] font-semibold text-slate-400 hover:text-rose-600 cursor-pointer">
+              履歴をクリア
+            </button>
+          </div>
+          <div id="expenseLogList" class="space-y-2">
+            <!-- JSで動的生成 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: イベント一覧カードリスト（タップ編集＋追加） -->
+      <!-- =================================================================== -->
+      <section id="panel-events" class="tab-panel hidden space-y-3">
+        <div class="flex items-center justify-between px-0.5">
+          <div>
+            <h2 class="text-[15px] font-bold text-slate-900">ライフイベント予定</h2>
+            <p class="text-[11px] text-slate-500">カードをタップすると金額・時期を編集できます</p>
+          </div>
+          <button type="button" id="openAddEventBtn"
+            class="inline-flex items-center gap-1 px-3.5 py-2 rounded-full bg-[#FF0033] active:bg-[#E6002E] text-white text-xs font-bold shadow-xs transition cursor-pointer">
+            <span class="text-sm leading-none">＋</span> イベント追加
+          </button>
+        </div>
+
+        <!-- イベントカードリスト -->
+        <div id="eventCardList" class="space-y-2.5">
+          <!-- JSで動的描画 -->
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 3: 家計・設定（スマホで押しやすいステッパー＆スライダー） -->
+      <!-- =================================================================== -->
+      <section id="panel-settings" class="tab-panel hidden space-y-3.5">
+        <!-- 収入・NISA・貯蓄前提カード -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <h2 class="text-[14px] font-bold text-slate-900">毎月の収入・NISA積立</h2>
+            <span class="text-[11px] font-semibold text-[#06C755]">自動保存・即時反映</span>
+          </div>
+
+          <!-- 手取り収入 -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">世帯の月間手取り収入</span>
+              <span id="setIncomeDisplay" class="text-base font-extrabold text-slate-900 tabular-nums">¥500,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="income" data-step="-10000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">−</button>
+              <input type="range" id="incomeSlider" min="200000" max="1200000" step="5000" value="500000" class="flex-1" />
+              <button type="button" data-step-target="income" data-step="10000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+
+          <!-- NISA積立額 -->
+          <div class="space-y-2 pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="text-xs font-bold text-slate-700 block">毎月のNISA積立額</span>
+                <span class="text-[10px] text-slate-400">長期資産形成枠（現金余剰から別枠確保）</span>
+              </div>
+              <span id="setNisaDisplay" class="text-base font-extrabold text-[#06C755] tabular-nums">¥100,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="nisaMonthly" data-step="-5000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">−</button>
+              <input type="range" id="nisaSlider" min="0" max="300000" step="5000" value="100000" class="flex-1 slider-green" />
+              <button type="button" data-step-target="nisaMonthly" data-step="5000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 消費支出内訳カード -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-3.5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <div>
+              <h2 class="text-[14px] font-bold text-slate-900">毎月の消費支出内訳</h2>
+              <p class="text-[10px] text-slate-500">生活費の合計が自動で計算されます</p>
+            </div>
+            <span id="setTotalExpenseDisplay" class="text-base font-extrabold text-slate-900 tabular-nums">¥247,000</span>
+          </div>
+
+          <!-- 住居・光熱費 -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-slate-600">住居・光熱費</span>
+              <span id="setExpHousingDisplay" class="font-bold text-slate-900 tabular-nums">¥107,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="expHousing" data-step="-5000"
+                class="w-9 h-9 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer">−</button>
+              <input type="range" id="expHousingSlider" min="0" max="300000" step="1000" value="107000" class="flex-1 slider-slate" />
+              <button type="button" data-step-target="expHousing" data-step="5000"
+                class="w-9 h-9 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+
+          <!-- 食費・日用品 -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-slate-600">食費・日用品</span>
+              <span id="setExpFoodDisplay" class="font-bold text-slate-900 tabular-nums">¥70,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="expFood" data-step="-5000"
+                class="w-9 h-9 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer">−</button>
+              <input type="range" id="expFoodSlider" min="0" max="200000" step="1000" value="70000" class="flex-1 slider-slate" />
+              <button type="button" data-step-target="expFood" data-step="5000"
+                class="w-9 h-9 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+
+          <!-- 車・通信・個人／交際費 -->
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-slate-600">車・通信・交際費</span>
+              <span id="setExpMiscDisplay" class="font-bold text-slate-900 tabular-nums">¥70,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="expMisc" data-step="-5000"
+                class="w-9 h-9 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer">−</button>
+              <input type="range" id="expMiscSlider" min="0" max="200000" step="1000" value="70000" class="flex-1 slider-slate" />
+              <button type="button" data-step-target="expMisc" data-step="5000"
+                class="w-9 h-9 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 現在の現金貯蓄・生活防衛資金カード -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-4">
+          <h2 class="text-[14px] font-bold text-slate-900 border-b border-slate-100 pb-2.5">現在の貯蓄・防衛ライン</h2>
+
+          <!-- 現在の現金貯蓄 -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-700">現在の現金・イベント用貯蓄</span>
+              <span id="setInitialCashDisplay" class="text-base font-extrabold text-slate-900 tabular-nums">¥1,000,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="initialCash" data-step="-50000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">−</button>
+              <input type="range" id="initialCashSlider" min="0" max="5000000" step="50000" value="1000000" class="flex-1" />
+              <button type="button" data-step-target="initialCash" data-step="50000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+
+          <!-- 生活防衛資金ライン -->
+          <div class="space-y-2 pt-2 border-t border-slate-100">
+            <div class="flex items-center justify-between">
+              <div>
+                <span class="text-xs font-bold text-slate-700 block">生活防衛資金の最低ライン</span>
+                <span id="setSafetyMonthsHint" class="text-[10px] font-semibold text-amber-600">消費支出の約4.0ヶ月分</span>
+              </div>
+              <span id="setSafetyLineDisplay" class="text-base font-extrabold text-amber-600 tabular-nums">¥1,000,000</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-step-target="safetyLine" data-step="-50000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">−</button>
+              <input type="range" id="safetyLineSlider" min="0" max="3000000" step="50000" value="1000000" class="flex-1 slider-slate" />
+              <button type="button" data-step-target="safetyLine" data-step="50000"
+                class="w-10 h-10 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-base shrink-0 cursor-pointer">＋</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- データ保存・バックアップ管理カード -->
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[14px] font-bold text-slate-900">データの保存・バックアップ</h2>
+              <p class="text-[10px] text-slate-500">端末内に自動保存されます。機種変更時はファイルで移行できます</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8F9EF] text-[#06C755]">自動保存ON</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" id="exportBackupBtn"
+              class="py-2.5 px-3 rounded-xl bg-slate-900 active:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+              <span>⬇</span> データを書き出す
+            </button>
+            <label class="py-2.5 px-3 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+              <span>⬆</span> データを読み込む
+              <input type="file" id="importBackupInput" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- TAB 4: 逆算ツール（目標イベントからの必要積立額逆算） -->
+      <!-- =================================================================== -->
+      <section id="panel-reverse" class="tab-panel hidden space-y-3.5">
+        <div class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-3.5">
+          <div>
+            <h2 class="text-[15px] font-bold text-slate-900">目標イベントの積立逆算</h2>
+            <p class="text-[11px] text-slate-500">達成したいイベントを選ぶと、毎月いくらの積立が必要かを逆算します</p>
+          </div>
+
+          <!-- 対象イベント選択 -->
+          <div>
+            <label for="reverseCalcEventSelect" class="block text-[11px] font-bold text-slate-600 mb-1">ターゲットにするイベントを選択</label>
+            <select id="reverseCalcEventSelect"
+              class="w-full px-3.5 py-3 text-xs font-bold bg-[#F4F6F9] border border-slate-200 rounded-2xl text-slate-900 outline-none focus:ring-2 focus:ring-[#FF0033]">
+              <!-- JSで生成 -->
+            </select>
+          </div>
+
+          <!-- 逆算結果カード群 -->
+          <div id="reverseCalcResult" class="space-y-2.5">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+
+        <!-- FPワンポイントアドバイスカード -->
+        <div id="fpAdviceCard" class="bg-white rounded-[20px] p-4 shadow-xs border border-slate-200/70 space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="w-6 h-6 rounded-full bg-[#06C755]/15 text-[#06C755] flex items-center justify-center text-xs font-extrabold">FP</span>
+            <h3 class="text-xs font-bold text-slate-900">家計バランス診断メモ</h3>
+          </div>
+          <p id="fpAdviceText" class="text-xs text-slate-600 leading-relaxed">
+            現在の積立ペースで、すべてのイベント支払後も生活防衛資金を維持できます。
+          </p>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- 3. 固定ボトムタブバー（LINE / PayPay風 5タブナビゲーション） -->
+    <nav aria-label="メインメニュー" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 bottom-nav-safe">
+      <div class="grid grid-cols-5 h-16">
+        <button type="button" data-tab="chart" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-[#FF0033] font-bold cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+          </svg>
+          <span class="text-[10px]">推移グラフ</span>
+        </button>
+
+        <button type="button" data-tab="expenses" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium cursor-pointer relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          <span class="text-[10px]">支出記録</span>
+        </button>
+
+        <button type="button" data-tab="events" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium cursor-pointer relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span class="text-[10px]">イベント</span>
+          <span id="navEventCountBadge" class="absolute top-1.5 right-3 min-w-[15px] h-3.5 px-1 rounded-full bg-slate-200 text-slate-700 text-[9px] font-bold flex items-center justify-center">4</span>
+        </button>
+
+        <button type="button" data-tab="settings" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          <span class="text-[10px]">家計・設定</span>
+        </button>
+
+        <button type="button" data-tab="reverse" class="nav-tab-btn flex flex-col items-center justify-center gap-0.5 text-slate-400 font-medium cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          <span class="text-[10px]">逆算ツール</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- =================================================================== -->
+    <!-- ボトムシート風 支出記録モーダル -->
+    <!-- =================================================================== -->
+    <div id="expenseModal" class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/50 backdrop-blur-xs">
+      <div class="w-full max-w-[430px] bg-white rounded-t-[24px] p-5 shadow-2xl animate-sheet-up max-h-[90vh] overflow-y-auto">
+        <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3"></div>
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold text-slate-900">支出を記録する</h3>
+          <button type="button" id="closeExpenseModalBtn" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">✕</button>
+        </div>
+
+        <form id="expenseForm" class="space-y-3.5">
+          <div>
+            <label for="expenseAmount" class="block text-xs font-bold text-slate-700 mb-1">金額（円）</label>
+            <input type="number" id="expenseAmount" min="1" step="1" required placeholder="例：3500"
+              class="w-full px-3.5 py-3 text-lg font-extrabold bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#06C755] outline-none tabular-nums" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="expenseCategory" class="block text-xs font-bold text-slate-700 mb-1">カテゴリ</label>
+              <select id="expenseCategory"
+                class="w-full px-3 py-2.5 text-sm bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#06C755] outline-none">
+                <option value="食費・日用品">食費・日用品</option>
+                <option value="住居・光熱費">住居・光熱費</option>
+                <option value="車・交通費">車・交通費</option>
+                <option value="通信・交際費">通信・交際費</option>
+                <option value="その他">その他</option>
+              </select>
+            </div>
+            <div>
+              <label for="expenseDate" class="block text-xs font-bold text-slate-700 mb-1">日付</label>
+              <input type="date" id="expenseDate" required
+                class="w-full px-3 py-2.5 text-sm bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#06C755] outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label for="expenseMemo" class="block text-xs font-bold text-slate-700 mb-1">メモ（任意）</label>
+            <input type="text" id="expenseMemo" placeholder="例：スーパーまとめ買い、外食など"
+              class="w-full px-3.5 py-2.5 text-sm bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#06C755] outline-none" />
+          </div>
+
+          <button type="submit" class="w-full py-3.5 text-sm font-bold text-white bg-[#06C755] active:bg-[#05B34C] rounded-xl shadow-xs cursor-pointer">
+            支出を登録する
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- ボトムシート風 イベント追加・編集モーダル -->
+    <!-- =================================================================== -->
+    <div id="eventModal" class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/50 backdrop-blur-xs">
+      <div class="w-full max-w-[430px] bg-white rounded-t-[24px] p-5 shadow-2xl animate-sheet-up max-h-[90vh] overflow-y-auto">
+        <!-- ボトムシートハンドル -->
+        <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3"></div>
+
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="eventModalTitle" class="text-base font-bold text-slate-900">ライフイベントを追加</h3>
+          <button type="button" id="closeEventModalBtn" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+            ✕
+          </button>
+        </div>
+
+        <form id="eventForm" class="space-y-3.5">
+          <input type="hidden" id="eventId" />
+
+          <div>
+            <label for="eventName" class="block text-xs font-bold text-slate-700 mb-1">イベント名</label>
+            <input type="text" id="eventName" required placeholder="例：結婚関連（式・指輪等）"
+              class="w-full px-3.5 py-2.5 text-sm bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#FF0033] outline-none" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="eventCategory" class="block text-xs font-bold text-slate-700 mb-1">カテゴリ</label>
+              <select id="eventCategory"
+                class="w-full px-3 py-2.5 text-sm bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#FF0033] outline-none">
+                <option value="結婚関連">結婚関連</option>
+                <option value="引越し">引越し</option>
+                <option value="車関連">車関連</option>
+                <option value="旅行">旅行</option>
+                <option value="その他">その他</option>
+              </select>
+            </div>
+            <div>
+              <label for="eventMonth" class="block text-xs font-bold text-slate-700 mb-1">時期（何ヶ月後）</label>
+              <div class="relative">
+                <input type="number" id="eventMonth" min="1" max="36" required value="12"
+                  class="w-full pl-3.5 pr-12 py-2.5 text-sm font-bold bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#FF0033] outline-none tabular-nums" />
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">ヶ月後</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="eventCost" class="block text-xs font-bold text-slate-700 mb-1">必要支出額（円）</label>
+              <input type="number" id="eventCost" min="0" step="10000" required value="300000"
+                class="w-full px-3.5 py-2.5 text-sm font-bold bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#FF0033] outline-none tabular-nums" />
+              <p id="eventCostManPreview" class="text-[11px] font-semibold text-rose-600 mt-1 text-right">30万円</p>
+            </div>
+            <div>
+              <label for="eventIncome" class="block text-xs font-bold text-slate-700 mb-1">確定入金（ご祝儀等）</label>
+              <input type="number" id="eventIncome" min="0" step="10000" value="0"
+                class="w-full px-3.5 py-2.5 text-sm font-bold bg-[#F4F6F9] border border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#06C755] outline-none tabular-nums" />
+              <p id="eventIncomeManPreview" class="text-[11px] font-semibold text-emerald-600 mt-1 text-right">0円</p>
+            </div>
+          </div>
+
+          <div id="eventFormError" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></div>
+
+          <div class="flex items-center gap-2 pt-2">
+            <button type="button" id="deleteEventInModalBtn" class="hidden px-4 py-3 text-xs font-bold text-rose-600 bg-rose-50 rounded-xl cursor-pointer">
+              削除
+            </button>
+            <button type="submit" class="flex-1 py-3 text-sm font-bold text-white bg-[#FF0033] active:bg-[#E6002E] rounded-xl shadow-xs cursor-pointer">
+              この内容で保存する
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- リセット確認ボトムシート -->
+    <div id="resetModal" class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/50 backdrop-blur-xs">
+      <div class="w-full max-w-[430px] bg-white rounded-t-[24px] p-5 shadow-2xl animate-sheet-up">
+        <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3"></div>
+        <h3 class="text-base font-bold text-slate-900 mb-1.5">初期サンプルに戻しますか？</h3>
+        <p class="text-xs text-slate-600 mb-5 leading-relaxed">
+          現在の収支・貯蓄設定や編集したライフイベントが初期値（手取り50万円・NISA10万円・4イベント）にリセットされます。
+        </p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" id="cancelResetBtn" class="py-3 text-xs font-bold text-slate-700 bg-slate-100 rounded-xl cursor-pointer">
+            キャンセル
+          </button>
+          <button type="button" id="confirmResetBtn" class="py-3 text-xs font-bold text-white bg-[#FF0033] rounded-xl cursor-pointer">
+            初期値に戻す
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 初期データ（FP家計相談の標準モデル）＋ localStorage 永続化キー
+    // =========================================================================
+    const STORAGE_KEY = 'fp_household_event_simulator_v1';
+
+    const INITIAL_STATE = {
+      income: 500000,
+      expHousing: 107000,
+      expFood: 70000,
+      expMisc: 70000,
+      nisaMonthly: 100000,
+      initialCash: 1000000,
+      safetyLine: 1000000,
+      showNisaOverlay: false,
+      expenseLogs: [
+        {
+          id: 'log-1',
+          date: new Date().toISOString().slice(0, 10),
+          category: '食費・日用品',
+          amount: 6800,
+          memo: '週末スーパー・日用品まとめ買い'
+        },
+        {
+          id: 'log-2',
+          date: new Date().toISOString().slice(0, 10),
+          category: '通信・交際費',
+          amount: 4200,
+          memo: 'カフェ・ランチ'
+        }
+      ],
+      events: [
+        {
+          id: 'evt-1',
+          name: '引越し・新生活準備',
+          category: '引越し',
+          month: 6,
+          cost: 600000,
+          income: 0
+        },
+        {
+          id: 'evt-2',
+          name: '結婚関連（式・指輪・顔合わせ等）',
+          category: '結婚関連',
+          month: 12,
+          cost: 1500000,
+          income: 0
+        },
+        {
+          id: 'evt-3',
+          name: '車関連（車検・整備・タイヤ等）',
+          category: '車関連',
+          month: 18,
+          cost: 300000,
+          income: 0
+        },
+        {
+          id: 'evt-4',
+          name: '旅行・記念イベント',
+          category: '旅行',
+          month: 24,
+          cost: 300000,
+          income: 0
+        }
+      ]
+    };
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(INITIAL_STATE));
+        const parsed = JSON.parse(raw);
+        return {
+          ...JSON.parse(JSON.stringify(INITIAL_STATE)),
+          ...parsed,
+          expenseLogs: Array.isArray(parsed.expenseLogs) ? parsed.expenseLogs : [],
+          events: Array.isArray(parsed.events) ? parsed.events : INITIAL_STATE.events
+        };
+      } catch (err) {
+        return JSON.parse(JSON.stringify(INITIAL_STATE));
+      }
+    }
+
+    function saveStateToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        // ストレージ制限時は無視
+      }
+    }
+
+    let state = loadSavedState();
+    let activeTab = 'chart';
+    let inspectedMonth = 12;
+    let selectedReverseEventId = state.events[1]?.id || state.events[0]?.id || '';
+
+    // =========================================================================
+    // フォーマット＆カテゴリスタイルヘルパー
+    // =========================================================================
+    function formatYen(amount) {
+      const val = Math.round(Number(amount) || 0);
+      const sign = val < 0 ? '-' : '';
+      return `${sign}¥${Math.abs(val).toLocaleString('ja-JP')}`;
+    }
+
+    function formatMan(amount) {
+      const val = Number(amount) || 0;
+      const sign = val < 0 ? '-' : '';
+      const man = Math.abs(val) / 10000;
+      const formatted = Number.isInteger(man) ? man.toLocaleString('ja-JP') : man.toFixed(1);
+      return `${sign}${formatted}万円`;
+    }
+
+    function formatShortMan(amount) {
+      const val = Number(amount) || 0;
+      const sign = val < 0 ? '-' : '';
+      const man = Math.abs(val) / 10000;
+      const formatted = Number.isInteger(man) ? String(man) : man.toFixed(1);
+      return `${sign}${formatted}万`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCategoryStyle(category) {
+      switch (category) {
+        case '結婚関連':
+          return { icon: '💍', short: '結婚', badge: 'bg-rose-100 text-rose-700' };
+        case '引越し':
+          return { icon: '🏠', short: '引越し', badge: 'bg-sky-100 text-sky-700' };
+        case '車関連':
+          return { icon: '🚗', short: '車関連', badge: 'bg-amber-100 text-amber-700' };
+        case '旅行':
+          return { icon: '✈️', short: '旅行', badge: 'bg-emerald-100 text-emerald-700' };
+        default:
+          return { icon: '📌', short: category || 'その他', badge: 'bg-slate-100 text-slate-700' };
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toastMessage');
+      if (!toast || !msgEl) return;
+      msgEl.textContent = message;
+      toast.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', '-translate-y-2');
+      });
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.classList.add('hidden'), 200);
+      }, 2200);
+    }
+
+    // =========================================================================
+    // 36ヶ月キャッシュフロー＆残高シミュレーション計算
+    // =========================================================================
+    function runSimulation() {
+      const totalExpense = (Number(state.expHousing) || 0) + (Number(state.expFood) || 0) + (Number(state.expMisc) || 0);
+      const monthlySurplus = (Number(state.income) || 0) - totalExpense - (Number(state.nisaMonthly) || 0);
+
+      const timeline = [];
+      let cash = Number(state.initialCash) || 0;
+      let nisaAcc = 0;
+
+      // 0ヶ月目（現在時点）
+      timeline.push({
+        month: 0,
+        cashBeforeEvents: cash,
+        cashAfterEvents: cash,
+        nisaBalance: 0,
+        combinedTotal: cash,
+        eventsInMonth: []
+      });
+
+      const sortedEvents = [...(state.events || [])]
+        .map(ev => ({
+          ...ev,
+          month: Math.min(36, Math.max(1, parseInt(ev.month, 10) || 1)),
+          cost: Math.max(0, Number(ev.cost) || 0),
+          income: Math.max(0, Number(ev.income) || 0)
+        }))
+        .sort((a, b) => a.month - b.month);
+
+      const eventEvaluations = [];
+
+      for (let m = 1; m <= 36; m++) {
+        cash += monthlySurplus;
+        nisaAcc += Number(state.nisaMonthly) || 0;
+        const cashBeforeEvents = cash;
+
+        const monthEvents = sortedEvents.filter(e => e.month === m);
+        monthEvents.forEach(ev => {
+          const before = cash;
+          cash = cash - ev.cost + ev.income;
+          const after = cash;
+          let status = 'ok';
+          if (after < 0) {
+            status = 'shortage';
+          } else if (after < (Number(state.safetyLine) || 0)) {
+            status = 'warning';
+          }
+          eventEvaluations.push({
+            ...ev,
+            beforeBalance: before,
+            afterBalance: after,
+            status
+          });
+        });
+
+        timeline.push({
+          month: m,
+          cashBeforeEvents,
+          cashAfterEvents: cash,
+          nisaBalance: nisaAcc,
+          combinedTotal: cash + nisaAcc,
+          eventsInMonth: monthEvents
+        });
+      }
+
+      let minPoint = timeline[0];
+      timeline.forEach(pt => {
+        if (pt.cashAfterEvents < minPoint.cashAfterEvents) {
+          minPoint = pt;
+        }
+      });
+
+      return {
+        totalExpense,
+        monthlySurplus,
+        timeline,
+        eventEvaluations,
+        minPoint,
+        finalPoint: timeline[timeline.length - 1]
+      };
+    }
+
+    // =========================================================================
+    // UI全体更新
+    // =========================================================================
+    function updateAllUI() {
+      saveStateToStorage();
+      const sim = runSimulation();
+
+      // ヒーローカード更新
+      document.getElementById('heroMonthlySurplus').textContent = formatYen(sim.monthlySurplus);
+      document.getElementById('heroFinalCash').textContent = formatMan(sim.finalPoint.cashAfterEvents);
+      document.getElementById('heroIncome').textContent = formatMan(state.income);
+      document.getElementById('heroExpense').textContent = formatMan(sim.totalExpense);
+      document.getElementById('heroNisa').textContent = formatMan(state.nisaMonthly);
+
+      const surplusPill = document.getElementById('surplusStatusPill');
+      if (sim.monthlySurplus < 0) {
+        surplusPill.textContent = '毎月赤字';
+        surplusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-black/30 text-amber-200';
+      } else {
+        surplusPill.textContent = '黒字キープ';
+        surplusPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white';
+      }
+
+      const minBal = sim.minPoint.cashAfterEvents;
+      document.getElementById('heroMinBalance').textContent = `${formatMan(minBal)}（${sim.minPoint.month}ヶ月目）`;
+
+      const safetyBadge = document.getElementById('heroSafetyBadge');
+      if (minBal < 0) {
+        safetyBadge.textContent = '資金ショート警告';
+        safetyBadge.className = 'shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-900 text-rose-300 shadow-xs';
+      } else if (minBal < state.safetyLine) {
+        safetyBadge.textContent = '防衛資金割れ注意';
+        safetyBadge.className = 'shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-400 text-slate-950 shadow-xs';
+      } else {
+        safetyBadge.textContent = '防衛資金クリア';
+        safetyBadge.className = 'shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#06C755] text-white shadow-xs';
+      }
+
+      // ボトムナビバッジ
+      document.getElementById('navEventCountBadge').textContent = sim.eventEvaluations.length;
+
+      // 設定タブ数値同期
+      document.getElementById('setIncomeDisplay').textContent = formatYen(state.income);
+      document.getElementById('setNisaDisplay').textContent = formatYen(state.nisaMonthly);
+      document.getElementById('setTotalExpenseDisplay').textContent = formatYen(sim.totalExpense);
+      document.getElementById('setExpHousingDisplay').textContent = formatYen(state.expHousing);
+      document.getElementById('setExpFoodDisplay').textContent = formatYen(state.expFood);
+      document.getElementById('setExpMiscDisplay').textContent = formatYen(state.expMisc);
+      document.getElementById('setInitialCashDisplay').textContent = formatYen(state.initialCash);
+      document.getElementById('setSafetyLineDisplay').textContent = formatYen(state.safetyLine);
+
+      const safetyMonths = sim.totalExpense > 0 ? (state.safetyLine / sim.totalExpense).toFixed(1) : '0.0';
+      document.getElementById('setSafetyMonthsHint').textContent = `消費支出の約${safetyMonths}ヶ月分`;
+
+      // 各タブの中身を描画
+      renderSvgChart(sim);
+      renderMonthInspector(sim);
+      renderChartEventTimeline(sim);
+      renderExpenseLogs(sim);
+      renderEventCards(sim);
+      renderReverseCalculator(sim);
+    }
+
+    // =========================================================================
+    // レスポンシブSVGチャート描画（モバイルWebViewでも確実に表示）
+    // =========================================================================
+    function renderSvgChart(sim) {
+      const svg = document.getElementById('balanceSvgChart');
+      if (!svg) return;
+
+      document.getElementById('chartModeLabel').textContent = state.showNisaOverlay ? '現金＋NISA' : '現金のみ';
+      document.getElementById('nisaLegendChip').classList.toggle('hidden', !state.showNisaOverlay);
+
+      const W = 360;
+      const H = 220;
+      const padL = 42;
+      const padR = 14;
+      const padT = 32;
+      const padB = 26;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const allValues = [0, Number(state.safetyLine) || 0];
+      sim.timeline.forEach(pt => {
+        allValues.push(pt.cashAfterEvents);
+        if (state.showNisaOverlay) allValues.push(pt.combinedTotal);
+      });
+
+      const rawMin = Math.min(...allValues);
+      const rawMax = Math.max(...allValues, 1500000);
+      const minVal = rawMin < 0 ? Math.floor(rawMin / 500000) * 500000 : 0;
+      const maxVal = Math.ceil((rawMax * 1.12) / 500000) * 500000;
+      const span = Math.max(500000, maxVal - minVal);
+
+      const xForMonth = (m) => padL + (m / 36) * plotW;
+      const yForVal = (v) => padT + plotH - ((v - minVal) / span) * plotH;
+
+      // Y軸グリッド（4〜5本）
+      const gridSteps = 4;
+      let gridHtml = '';
+      for (let i = 0; i <= gridSteps; i++) {
+        const val = minVal + (span * i) / gridSteps;
+        const y = yForVal(val).toFixed(1);
+        const label = `${Math.round(val / 10000)}万`;
+        gridHtml += `
+          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E2E8F0" stroke-width="1" />
+          <text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" font-size="9" font-weight="600" fill="#64748B">${label}</text>
+        `;
+      }
+
+      // X軸ラベル
+      const xTicks = [0, 6, 12, 18, 24, 30, 36];
+      const xLabelsHtml = xTicks.map(m => {
+        const x = xForMonth(m).toFixed(1);
+        const lbl = m === 0 ? '現在' : `${m}M`;
+        return `<text x="${x}" y="${H - 6}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748B">${lbl}</text>`;
+      }).join('');
+
+      // 現金残高折れ線＆エリアパス
+      const cashPoints = sim.timeline.map(pt => `${xForMonth(pt.month).toFixed(1)},${yForVal(pt.cashAfterEvents).toFixed(1)}`);
+      const cashLinePath = `M ${cashPoints.join(' L ')}`;
+      const baseY = yForVal(Math.max(minVal, 0)).toFixed(1);
+      const cashAreaPath = `${cashLinePath} L ${xForMonth(36).toFixed(1)},${baseY} L ${xForMonth(0).toFixed(1)},${baseY} Z`;
+
+      // NISA合算ライン（ON時）
+      let nisaHtml = '';
+      if (state.showNisaOverlay) {
+        const nisaPoints = sim.timeline.map(pt => `${xForMonth(pt.month).toFixed(1)},${yForVal(pt.combinedTotal).toFixed(1)}`);
+        nisaHtml = `
+          <path d="M ${nisaPoints.join(' L ')}" fill="none" stroke="#06C755" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        `;
+      }
+
+      // 生活防衛ライン（オレンジ破線＋ラベル）
+      let safetyHtml = '';
+      if ((Number(state.safetyLine) || 0) > 0) {
+        const sy = yForVal(state.safetyLine).toFixed(1);
+        safetyHtml = `
+          <line x1="${padL}" y1="${sy}" x2="${W - padR}" y2="${sy}" stroke="#F59E0B" stroke-width="1.6" stroke-dasharray="4 3" />
+          <rect x="${padL + 4}" y="${Number(sy) - 13}" width="78" height="12" rx="3" fill="#F59E0B" />
+          <text x="${padL + 43}" y="${Number(sy) - 4.5}" text-anchor="middle" font-size="8" font-weight="700" fill="#FFFFFF">防衛 ${formatShortMan(state.safetyLine)}</text>
+        `;
+      }
+
+      // イベント発生月の縦破線＋赤丸＋ピルラベル
+      const eventMonths = sim.timeline.filter(pt => pt.month > 0 && pt.eventsInMonth.length > 0);
+      const eventMarkersHtml = eventMonths.map((pt, idx) => {
+        const x = xForMonth(pt.month);
+        const y = yForVal(pt.cashAfterEvents);
+        let netDelta = 0;
+        pt.eventsInMonth.forEach(ev => {
+          netDelta += (Number(ev.income) || 0) - (Number(ev.cost) || 0);
+        });
+        const firstStyle = getCategoryStyle(pt.eventsInMonth[0].category);
+        const isExpense = netDelta < 0;
+        const badgeColor = isExpense ? '#FF0033' : '#06C755';
+        const lineColor = isExpense ? 'rgba(255, 0, 51, 0.35)' : 'rgba(6, 199, 85, 0.38)';
+        const text = `${pt.month}M ${firstStyle.short} ${netDelta < 0 ? '-' : '+'}${formatShortMan(Math.abs(netDelta))}`;
+        const pillW = Math.min(92, Math.max(58, text.length * 6.2));
+        const pillY = idx % 2 === 0 ? 2 : 16;
+        const pillX = Math.min(Math.max(x - pillW / 2, padL), W - padR - pillW);
+
+        return `
+          <g class="cursor-pointer" data-svg-month="${pt.month}">
+            <line x1="${x.toFixed(1)}" y1="${pillY + 13}" x2="${x.toFixed(1)}" y2="${H - padB}" stroke="${lineColor}" stroke-width="1.2" stroke-dasharray="3 2" />
+            <rect x="${pillX.toFixed(1)}" y="${pillY}" width="${pillW.toFixed(1)}" height="13" rx="4" fill="${badgeColor}" />
+            <text x="${(pillX + pillW / 2).toFixed(1)}" y="${pillY + 9.2}" text-anchor="middle" font-size="7.8" font-weight="700" fill="#FFFFFF">${escapeHtml(text)}</text>
+            <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${badgeColor}" stroke="#FFFFFF" stroke-width="1.5" />
+          </g>
+        `;
+      }).join('');
+
+      // 現在選択中の月（inspectedMonth）のハイライトカーソル
+      const activePt = sim.timeline[Math.min(36, Math.max(0, inspectedMonth))];
+      const ax = xForMonth(activePt.month).toFixed(1);
+      const ay = yForVal(activePt.cashAfterEvents).toFixed(1);
+      const activeCursorHtml = `
+        <line x1="${ax}" y1="${padT}" x2="${ax}" y2="${H - padB}" stroke="#0F172A" stroke-width="1.2" stroke-opacity="0.35" />
+        <circle cx="${ax}" cy="${ay}" r="6.5" fill="#0F172A" fill-opacity="0.15" />
+        <circle cx="${ax}" cy="${ay}" r="4" fill="#0F172A" stroke="#FFFFFF" stroke-width="1.5" />
+      `;
+
+      // 透明ヒットエリア（タップで任意の月を選択）
+      const hitRectsHtml = sim.timeline.map(pt => {
+        const stepW = plotW / 36;
+        const rx = Math.max(padL, xForMonth(pt.month) - stepW / 2);
+        return `<rect x="${rx.toFixed(1)}" y="${padT}" width="${stepW.toFixed(1)}" height="${plotH}" fill="transparent" class="cursor-pointer" data-svg-month="${pt.month}" />`;
+      }).join('');
+
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="cashAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#FF0033" stop-opacity="0.22" />
+            <stop offset="100%" stop-color="#FF0033" stop-opacity="0.02" />
+          </linearGradient>
+        </defs>
+        ${gridHtml}
+        ${xLabelsHtml}
+        <path d="${cashAreaPath}" fill="url(#cashAreaGrad)" />
+        <path d="${cashLinePath}" fill="none" stroke="#FF0033" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+        ${nisaHtml}
+        ${safetyHtml}
+        ${activeCursorHtml}
+        ${eventMarkersHtml}
+        ${hitRectsHtml}
+      `;
+    }
+
+    // =========================================================================
+    // 支出記録リスト＆予算プログレス描画
+    // =========================================================================
+    function renderExpenseLogs(sim) {
+      const budget = sim.totalExpense;
+      const logs = Array.isArray(state.expenseLogs) ? state.expenseLogs : [];
+      const recordedTotal = logs.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      const remaining = budget - recordedTotal;
+      const pct = budget > 0 ? Math.min(100, Math.round((recordedTotal / budget) * 100)) : 0;
+
+      document.getElementById('expenseRecordedTotal').textContent = formatYen(recordedTotal);
+      document.getElementById('expenseBudgetLabel').textContent = formatYen(budget);
+      const remEl = document.getElementById('expenseRemainingTotal');
+      remEl.textContent = formatYen(remaining);
+      remEl.className = `text-sm font-extrabold tabular-nums ${remaining < 0 ? 'text-[#FF0033]' : 'text-[#06C755]'}`;
+
+      const barEl = document.getElementById('expenseProgressBar');
+      barEl.style.width = `${pct}%`;
+      barEl.className = `h-full rounded-full transition-all duration-300 ${remaining < 0 ? 'bg-[#FF0033]' : pct > 80 ? 'bg-amber-500' : 'bg-[#06C755]'}`;
+
+      document.getElementById('expenseCountLabel').textContent = `記録件数: ${logs.length}件`;
+      document.getElementById('expenseUsagePercent').textContent = `消化率 ${pct}%`;
+
+      const listEl = document.getElementById('expenseLogList');
+      if (logs.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white rounded-[20px] p-6 text-center border border-slate-200/70">
+            <p class="text-xs font-bold text-slate-600">まだ支出の記録がありません</p>
+            <p class="text-[11px] text-slate-400 mt-1">右上の「＋ 支出を記録」から日々の出費を入力できます。</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = logs.map(item => `
+        <div class="bg-white rounded-2xl p-3 shadow-xs border border-slate-200/70 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">${escapeHtml(item.category)}</span>
+              <span class="text-[10px] text-slate-400 tabular-nums">${escapeHtml(item.date)}</span>
+            </div>
+            <p class="text-xs font-bold text-slate-800 mt-1 truncate">${escapeHtml(item.memo || item.category)}</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-sm font-extrabold text-slate-900 tabular-nums">-${formatYen(item.amount)}</span>
+            <button type="button" data-delete-expense-id="${item.id}" aria-label="削除"
+              class="w-7 h-7 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-400 hover:text-rose-600 text-xs flex items-center justify-center cursor-pointer">
+              ✕
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 推移グラフ描画（Chart.js + 防衛ライン + イベントマーカー・オーバーレイ）
+    // =========================================================================
+    function renderChart(sim) {
+      const canvas = document.getElementById('balanceChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+
+      const labels = sim.timeline.map(pt => pt.month === 0 ? '現在' : `${pt.month}ヶ月`);
+      const cashData = sim.timeline.map(pt => Math.round(pt.cashAfterEvents));
+      const nisaCombinedData = sim.timeline.map(pt => Math.round(pt.combinedTotal));
+
+      const eventPointColors = sim.timeline.map(pt =>
+        pt.month > 0 && pt.eventsInMonth.length > 0 ? '#FF0033' : 'rgba(255, 0, 51, 0)'
+      );
+      const eventPointRadii = sim.timeline.map(pt =>
+        pt.month > 0 && pt.eventsInMonth.length > 0 ? 5.5 : 0
+      );
+
+      document.getElementById('chartModeLabel').textContent = state.showNisaOverlay ? '現金＋NISA' : '現金のみ';
+      document.getElementById('nisaLegendChip').classList.toggle('hidden', !state.showNisaOverlay);
+
+      const datasets = [
+        {
+          label: '現金残高',
+          data: cashData,
+          borderColor: '#FF0033',
+          backgroundColor: 'rgba(255, 0, 51, 0.10)',
+          borderWidth: 2.5,
+          fill: true,
+          tension: 0.25,
+          pointBackgroundColor: eventPointColors,
+          pointBorderColor: '#FFFFFF',
+          pointBorderWidth: 1.5,
+          pointRadius: eventPointRadii,
+          pointHoverRadius: 7
+        }
+      ];
+
+      if (state.showNisaOverlay) {
+        datasets.push({
+          label: '現金＋NISA累計',
+          data: nisaCombinedData,
+          borderColor: '#06C755',
+          backgroundColor: 'rgba(6, 199, 85, 0.08)',
+          borderWidth: 2.2,
+          fill: false,
+          tension: 0.25,
+          pointRadius: 0,
+          pointHoverRadius: 5
+        });
+      }
+
+      const annotations = state.safetyLine > 0 ? {
+        safetyLine: {
+          type: 'line',
+          yMin: state.safetyLine,
+          yMax: state.safetyLine,
+          borderColor: '#F59E0B',
+          borderWidth: 1.75,
+          borderDash: [5, 4],
+          label: {
+            display: true,
+            content: `防衛ライン ${formatMan(state.safetyLine)}`,
+            position: 'start',
+            backgroundColor: 'rgba(245, 158, 11, 0.9)',
+            color: '#FFFFFF',
+            font: { size: 9, weight: 'bold' },
+            padding: { top: 2, bottom: 2, left: 6, right: 6 },
+            borderRadius: 4
+          }
+        }
+      } : {};
+
+      if (chartInstance) {
+        chartInstance.data.labels = labels;
+        chartInstance.data.datasets = datasets;
+        chartInstance.options.plugins.annotation.annotations = annotations;
+        chartInstance.options.plugins.eventOverlayPlugin = { sim };
+        chartInstance.update('none');
+        return;
+      }
+
+      chartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'line',
+        data: { labels, datasets },
+        plugins: [eventOverlayPlugin],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          onClick: (_, elements) => {
+            if (elements && elements.length > 0) {
+              inspectedMonth = elements[0].index;
+              updateAllUI();
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            eventOverlayPlugin: { sim },
+            annotation: { annotations },
+            tooltip: {
+              backgroundColor: 'rgba(15, 23, 42, 0.94)',
+              titleFont: { size: 11, weight: 'bold' },
+              bodyFont: { size: 11 },
+              padding: 10,
+              cornerRadius: 10,
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${formatYen(ctx.parsed.y)}`,
+                afterBody: (items) => {
+                  const mIdx = items[0]?.dataIndex ?? 0;
+                  const pt = sim.timeline[mIdx];
+                  if (!pt || !pt.eventsInMonth.length) return [];
+                  return pt.eventsInMonth.map(ev => {
+                    const net = (Number(ev.income) || 0) - (Number(ev.cost) || 0);
+                    return `★ ${ev.name}: ${net < 0 ? '-' : '+'}${formatMan(Math.abs(net))}`;
+                  });
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                maxTicksLimit: 7,
+                font: { size: 10 },
+                color: '#64748B'
+              }
+            },
+            y: {
+              grid: { color: 'rgba(148, 163, 184, 0.16)' },
+              ticks: {
+                font: { size: 10 },
+                color: '#64748B',
+                callback: (val) => `${Math.round(val / 10000)}万`
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // イベント資金タイムライン＆残高比較バー（推移グラフタブ内）
+    // =========================================================================
+    function renderChartEventTimeline(sim) {
+      const listEl = document.getElementById('chartEventTimelineList');
+      const countEl = document.getElementById('chartTimelineCount');
+      const evals = sim.eventEvaluations;
+      countEl.textContent = `${evals.length}件`;
+
+      if (evals.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">イベントが登録されていません。「イベント」タブから追加できます。</p>`;
+        return;
+      }
+
+      const maxScale = Math.max(
+        state.safetyLine * 1.2,
+        ...evals.map(e => Math.max(e.beforeBalance, e.afterBalance, 0)),
+        1000000
+      );
+      const safetyPct = Math.min(100, Math.max(0, (state.safetyLine / maxScale) * 100));
+
+      listEl.innerHTML = evals.map(ev => {
+        const style = getCategoryStyle(ev.category);
+        const net = (Number(ev.income) || 0) - (Number(ev.cost) || 0);
+        const bufferDiff = ev.afterBalance - state.safetyLine;
+        const afterPct = Math.min(100, Math.max(0, (ev.afterBalance / maxScale) * 100));
+
+        let barColor = 'bg-[#06C755]';
+        let statusText = `防衛ライン比 ${bufferDiff >= 0 ? '+' : ''}${formatMan(bufferDiff)}`;
+        let statusClass = 'text-[#06C755] bg-[#E8F9EF]';
+
+        if (ev.status === 'shortage') {
+          barColor = 'bg-[#FF0033]';
+          statusText = `残高不足 ${formatMan(ev.afterBalance)}`;
+          statusClass = 'text-rose-700 bg-rose-50';
+        } else if (ev.status === 'warning') {
+          barColor = 'bg-amber-500';
+          statusText = `防衛ライン割れ ${formatMan(bufferDiff)}`;
+          statusClass = 'text-amber-700 bg-amber-50';
+        }
+
+        return `
+          <button type="button" data-timeline-jump-month="${ev.month}"
+            class="w-full text-left rounded-2xl bg-[#F4F6F9] hover:bg-slate-200/60 active:scale-[0.99] p-3 border border-slate-200/70 transition cursor-pointer space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-[10px] font-bold tabular-nums shrink-0">${ev.month}ヶ月目</span>
+                <span class="text-xs font-bold text-slate-900 truncate">${style.icon} ${escapeHtml(ev.name)}</span>
+              </div>
+              <span class="text-xs font-extrabold tabular-nums shrink-0 ${net < 0 ? 'text-[#FF0033]' : 'text-[#06C755]'}">
+                ${net < 0 ? '-' : '+'}${formatMan(Math.abs(net))}
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] text-slate-600 tabular-nums">
+              <span>直前: <strong class="text-slate-800">${formatMan(ev.beforeBalance)}</strong> → 支払後: <strong class="text-slate-900">${formatMan(ev.afterBalance)}</strong></span>
+              <span class="px-1.5 py-0.5 rounded-md font-bold ${statusClass}">${statusText}</span>
+            </div>
+
+            <!-- 支払後残高 vs 防衛ライン視覚バー -->
+            <div class="relative w-full h-2 bg-slate-200 rounded-full overflow-visible">
+              <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${afterPct}%;"></div>
+              ${state.safetyLine > 0 ? `<span title="防衛ライン" class="absolute top-1/2 -translate-y-1/2 w-0.5 h-3.5 bg-amber-600" style="left: ${safetyPct}%;"></span>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 月別詳細プレビューカード描画
+    // =========================================================================
+    function renderMonthInspector(sim) {
+      inspectedMonth = Math.min(36, Math.max(0, inspectedMonth));
+      document.getElementById('inspectMonthSlider').value = inspectedMonth;
+      document.getElementById('inspectMonthBadge').textContent =
+        inspectedMonth === 0 ? '現在（0ヶ月目）' : `${inspectedMonth}ヶ月目`;
+
+      // クイックジャンプチップ
+      const chipsWrap = document.getElementById('quickEventJumpChips');
+      const eventMonths = [...new Set(sim.eventEvaluations.map(e => e.month))].sort((a, b) => a - b);
+      chipsWrap.innerHTML = eventMonths.map(m => {
+        const names = sim.eventEvaluations.filter(e => e.month === m).map(e => e.category).join('/');
+        const isActive = inspectedMonth === m;
+        return `
+          <button type="button" data-jump-month="${m}"
+            class="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold transition cursor-pointer ${
+              isActive ? 'bg-[#FF0033] text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }">
+            ${m}M: ${escapeHtml(names)}
+          </button>
+        `;
+      }).join('');
+
+      const pt = sim.timeline[inspectedMonth];
+      const box = document.getElementById('inspectDetailBox');
+      const safetyDiff = pt.cashAfterEvents - state.safetyLine;
+      const safetyRatio = state.safetyLine > 0
+        ? Math.min(100, Math.max(0, Math.round((pt.cashAfterEvents / (state.safetyLine * 2)) * 100)))
+        : 100;
+
+      const eventRowsHtml = pt.eventsInMonth.length > 0
+        ? pt.eventsInMonth.map(ev => {
+            const net = (Number(ev.income) || 0) - (Number(ev.cost) || 0);
+            return `
+              <div class="flex items-center justify-between text-xs bg-white rounded-xl px-3 py-2 border border-slate-200/60">
+                <span class="font-bold text-slate-800 truncate pr-2">${escapeHtml(ev.name)}</span>
+                <span class="font-extrabold tabular-nums shrink-0 ${net < 0 ? 'text-[#FF0033]' : 'text-[#06C755]'}">
+                  ${net < 0 ? '-' : '+'}${formatYen(Math.abs(net))}
+                </span>
+              </div>
+            `;
+          }).join('')
+        : `<p class="text-[11px] text-slate-500">この月のイベント支出・入金はありません（月間余剰 ${formatYen(sim.monthlySurplus)} を積立）。</p>`;
+
+      box.innerHTML = `
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-white rounded-xl p-2.5 border border-slate-200/60">
+            <span class="text-[10px] text-slate-500 block">支出前 現金残高</span>
+            <span class="text-sm font-extrabold text-slate-800 tabular-nums">${formatYen(pt.cashBeforeEvents)}</span>
+          </div>
+          <div class="bg-white rounded-xl p-2.5 border border-slate-200/60">
+            <span class="text-[10px] text-slate-500 block">支出後 現金残高</span>
+            <span class="text-sm font-extrabold ${pt.cashAfterEvents < 0 ? 'text-[#FF0033]' : 'text-slate-900'} tabular-nums">${formatYen(pt.cashAfterEvents)}</span>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          ${eventRowsHtml}
+        </div>
+
+        <div class="space-y-1.5 pt-1 border-t border-slate-200/70">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-600">防衛ライン（${formatMan(state.safetyLine)}）との差額</span>
+            <span class="font-extrabold tabular-nums ${safetyDiff < 0 ? 'text-[#FF0033]' : 'text-[#06C755]'}">
+              ${safetyDiff >= 0 ? '+' : ''}${formatYen(safetyDiff)}
+            </span>
+          </div>
+          <div class="relative w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full ${safetyDiff < 0 ? 'bg-[#FF0033]' : 'bg-[#06C755]'} rounded-full transition-all duration-300" style="width: ${safetyRatio}%;"></div>
+            ${state.safetyLine > 0 ? `<span class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-amber-600"></span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // TAB 3: イベントカードリスト描画
+    // =========================================================================
+    function renderEventCards(sim) {
+      const container = document.getElementById('eventCardList');
+      const evals = sim.eventEvaluations;
+
+      if (evals.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-[20px] p-7 text-center border border-slate-200/70 space-y-2">
+            <p class="text-sm font-bold text-slate-700">イベントがまだありません</p>
+            <p class="text-xs text-slate-500">右上の「＋ イベント追加」から結婚や引越しなどの予定を追加しましょう。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = evals.map(ev => {
+        const style = getCategoryStyle(ev.category);
+        const net = (Number(ev.income) || 0) - (Number(ev.cost) || 0);
+        let badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#E8F9EF] text-[#06C755]">防衛OK</span>`;
+        if (ev.status === 'shortage') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-[#FF0033]">残高不足</span>`;
+        } else if (ev.status === 'warning') {
+          badgeHtml = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">防衛割れ注意</span>`;
+        }
+
+        return `
+          <div data-edit-event-id="${ev.id}"
+            class="bg-white rounded-[20px] p-3.5 shadow-xs border border-slate-200/70 active:scale-[0.99] transition cursor-pointer space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-2xl ${style.badge} flex items-center justify-center text-lg shrink-0">
+                  ${style.icon}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[10px] font-bold tabular-nums">${ev.month}ヶ月後</span>
+                    ${badgeHtml}
+                  </div>
+                  <h3 class="text-xs font-bold text-slate-900 mt-1 truncate">${escapeHtml(ev.name)}</h3>
+                </div>
+              </div>
+
+              <div class="text-right shrink-0">
+                <span class="text-[10px] text-slate-400 block">${net < 0 ? '支出額' : '純入金'}</span>
+                <span class="text-sm font-extrabold tabular-nums ${net < 0 ? 'text-[#FF0033]' : 'text-[#06C755]'}">
+                  ${net < 0 ? '-' : '+'}${formatMan(Math.abs(net))}
+                </span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-[11px] tabular-nums">
+              <div>
+                <span class="text-slate-400">支出前残高:</span>
+                <span class="font-bold text-slate-700 ml-1">${formatMan(ev.beforeBalance)}</span>
+              </div>
+              <div class="text-right">
+                <span class="text-slate-400">支出後残高:</span>
+                <span class="font-extrabold ${ev.afterBalance < 0 ? 'text-[#FF0033]' : 'text-slate-900'} ml-1">${formatMan(ev.afterBalance)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // TAB 4: 逆算ツール描画
+    // =========================================================================
+    function renderReverseCalculator(sim) {
+      const select = document.getElementById('reverseCalcEventSelect');
+      const resultWrap = document.getElementById('reverseCalcResult');
+      const adviceText = document.getElementById('fpAdviceText');
+
+      const minBal = sim.minPoint.cashAfterEvents;
+      if (sim.monthlySurplus < 0) {
+        adviceText.textContent = `毎月の収支が ${formatMan(Math.abs(sim.monthlySurplus))} 赤字です。「家計・設定」タブから固定費やNISA積立額を見直しましょう。`;
+      } else if (minBal < 0) {
+        adviceText.textContent = `${sim.minPoint.month}ヶ月目で現金残高が ${formatMan(minBal)} と不足します。時期をずらすか、NISA積立額を一時的に抑えて現金枠を増やすのがおすすめです。`;
+      } else if (minBal < state.safetyLine) {
+        adviceText.textContent = `${sim.minPoint.month}ヶ月目時点で残高が ${formatMan(minBal)} となり、防衛ライン（${formatMan(state.safetyLine)}）を一時的に下回ります。`;
+      } else {
+        adviceText.textContent = `現在の積立ペース（月${formatMan(sim.monthlySurplus)}）で、全イベント支払後も最低 ${formatMan(minBal)} を維持でき、防衛資金を割り込まない健全なプランです。`;
+      }
+
+      const sorted = sim.eventEvaluations;
+      if (sorted.length === 0) {
+        select.innerHTML = '<option value="">イベントがありません</option>';
+        resultWrap.innerHTML = `<p class="text-xs text-slate-500 py-4 text-center">「イベント」タブから目標を追加すると逆算できます。</p>`;
+        return;
+      }
+
+      if (!sorted.some(e => e.id === selectedReverseEventId)) {
+        selectedReverseEventId = sorted[0].id;
+      }
+
+      select.innerHTML = sorted.map(e =>
+        `<option value="${e.id}" ${e.id === selectedReverseEventId ? 'selected' : ''}>${e.month}ヶ月後：${escapeHtml(e.name)}（${formatMan(e.cost)}）</option>`
+      ).join('');
+
+      const target = sorted.find(e => e.id === selectedReverseEventId);
+      if (!target) return;
+
+      const netCost = Math.max(0, (Number(target.cost) || 0) - (Number(target.income) || 0));
+      const standaloneMonthly = Math.ceil(netCost / target.month);
+
+      const upToTarget = sorted.filter(e => e.month <= target.month);
+      const totalNetCost = upToTarget.reduce((sum, e) => sum + Math.max(0, (Number(e.cost) || 0) - (Number(e.income) || 0)), 0);
+      const requiredWithSafety = Math.max(0, Math.ceil((totalNetCost + state.safetyLine - state.initialCash) / target.month));
+      const diff = sim.monthlySurplus - requiredWithSafety;
+
+      resultWrap.innerHTML = `
+        <div class="rounded-2xl bg-[#F4F6F9] p-3.5 flex items-center justify-between">
+          <div>
+            <span class="text-[11px] font-bold text-slate-500 block">このイベント単体の逆算ペース</span>
+            <span class="text-[10px] text-slate-400">実質支出 ${formatMan(netCost)} ÷ ${target.month}ヶ月</span>
+          </div>
+          <span class="text-lg font-extrabold text-slate-900 tabular-nums">${formatYen(standaloneMonthly)}<span class="text-xs font-medium">/月</span></span>
+        </div>
+
+        <div class="rounded-2xl bg-[#F4F6F9] p-3.5 flex items-center justify-between">
+          <div>
+            <span class="text-[11px] font-bold text-slate-500 block">防衛資金維持込みの必要積立額</span>
+            <span class="text-[10px] text-slate-400">${target.month}ヶ月目までの全支出＋防衛資金</span>
+          </div>
+          <span class="text-lg font-extrabold text-[#FF0033] tabular-nums">${formatYen(requiredWithSafety)}<span class="text-xs font-medium">/月</span></span>
+        </div>
+
+        <div class="rounded-2xl ${diff >= 0 ? 'bg-[#E8F9EF] border border-[#06C755]/30' : 'bg-rose-50 border border-rose-200'} p-3.5 flex items-center justify-between">
+          <div>
+            <span class="text-[11px] font-bold ${diff >= 0 ? 'text-emerald-900' : 'text-rose-900'} block">現在の余剰（${formatMan(sim.monthlySurplus)}）との差</span>
+            <span class="text-[10px] ${diff >= 0 ? 'text-emerald-700' : 'text-rose-700'}">
+              ${diff >= 0 ? '今の積立ペースで無理なく達成可能' : '毎月この金額分の上積みが必要です'}
+            </span>
+          </div>
+          <span class="text-lg font-extrabold ${diff >= 0 ? 'text-[#06C755]' : 'text-rose-600'} tabular-nums">
+            ${diff >= 0 ? `+${formatYen(diff)}` : formatYen(diff)}
+          </span>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // タブ切り替え & モーダル操作
+    // =========================================================================
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.add('hidden');
+      });
+      document.getElementById(`panel-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const isTarget = btn.dataset.tab === tabName;
+        if (isTarget) {
+          btn.classList.remove('text-slate-400', 'font-medium');
+          btn.classList.add('text-[#FF0033]', 'font-bold');
+        } else {
+          btn.classList.remove('text-[#FF0033]', 'font-bold');
+          btn.classList.add('text-slate-400', 'font-medium');
+        }
+      });
+
+      if (tabName === 'chart') {
+        updateAllUI();
+      }
+    }
+
+    function openEventModal(editEvent = null) {
+      const modal = document.getElementById('eventModal');
+      const deleteBtn = document.getElementById('deleteEventInModalBtn');
+      document.getElementById('eventFormError').classList.add('hidden');
+
+      if (editEvent) {
+        document.getElementById('eventModalTitle').textContent = 'イベントを編集';
+        document.getElementById('eventId').value = editEvent.id;
+        document.getElementById('eventName').value = editEvent.name;
+        document.getElementById('eventCategory').value = editEvent.category;
+        document.getElementById('eventMonth').value = editEvent.month;
+        document.getElementById('eventCost').value = editEvent.cost;
+        document.getElementById('eventIncome').value = editEvent.income || 0;
+        deleteBtn.classList.remove('hidden');
+      } else {
+        document.getElementById('eventModalTitle').textContent = 'ライフイベントを追加';
+        document.getElementById('eventId').value = '';
+        document.getElementById('eventName').value = '';
+        document.getElementById('eventCategory').value = '結婚関連';
+        document.getElementById('eventMonth').value = 12;
+        document.getElementById('eventCost').value = 300000;
+        document.getElementById('eventIncome').value = 0;
+        deleteBtn.classList.add('hidden');
+      }
+
+      updateModalPreviews();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeEventModal() {
+      const modal = document.getElementById('eventModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateModalPreviews() {
+      const cost = Number(document.getElementById('eventCost').value) || 0;
+      const inc = Number(document.getElementById('eventIncome').value) || 0;
+      document.getElementById('eventCostManPreview').textContent = formatMan(cost);
+      document.getElementById('eventIncomeManPreview').textContent = formatMan(inc);
+    }
+
+    // =========================================================================
+    // イベントリスナー初期化
+    // =========================================================================
+    function bindEvents() {
+      // ボトムナビゲーション切り替え
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // NISA合算トグル
+      document.getElementById('toggleNisaOverlay').addEventListener('change', (e) => {
+        state.showNisaOverlay = e.target.checked;
+        updateAllUI();
+      });
+
+      // 月別プレビュースライダー＆前後ボタン
+      document.getElementById('inspectMonthSlider').addEventListener('input', (e) => {
+        inspectedMonth = Number(e.target.value);
+        updateAllUI();
+      });
+      document.getElementById('inspectPrevBtn').addEventListener('click', () => {
+        inspectedMonth = Math.max(0, inspectedMonth - 1);
+        updateAllUI();
+      });
+      document.getElementById('inspectNextBtn').addEventListener('click', () => {
+        inspectedMonth = Math.min(36, inspectedMonth + 1);
+        updateAllUI();
+      });
+
+      // SVGグラフ上の月タップでプレビュー連動
+      document.getElementById('balanceSvgChart').addEventListener('click', (e) => {
+        const target = e.target.closest('[data-svg-month]');
+        if (!target) return;
+        inspectedMonth = Number(target.dataset.svgMonth);
+        updateAllUI();
+      });
+
+      // クイックジャンプチップ＆タイムラインカードからの月ジャンプ
+      document.getElementById('quickEventJumpChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-jump-month]');
+        if (!btn) return;
+        inspectedMonth = Number(btn.dataset.jumpMonth);
+        updateAllUI();
+      });
+
+      document.getElementById('chartEventTimelineList').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-timeline-jump-month]');
+        if (!btn) return;
+        inspectedMonth = Number(btn.dataset.timelineJumpMonth);
+        updateAllUI();
+        document.getElementById('inspectMonthBadge')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+
+      // 設定スライダー連動
+      const sliderMap = [
+        ['incomeSlider', 'income'],
+        ['nisaSlider', 'nisaMonthly'],
+        ['expHousingSlider', 'expHousing'],
+        ['expFoodSlider', 'expFood'],
+        ['expMiscSlider', 'expMisc'],
+        ['initialCashSlider', 'initialCash'],
+        ['safetyLineSlider', 'safetyLine']
+      ];
+
+      sliderMap.forEach(([sliderId, stateKey]) => {
+        document.getElementById(sliderId).addEventListener('input', (e) => {
+          state[stateKey] = Number(e.target.value) || 0;
+          updateAllUI();
+        });
+      });
+
+      // 設定ステッパー（− / ＋）ボタン
+      document.querySelectorAll('button[data-step-target]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.stepTarget;
+          const delta = Number(btn.dataset.step);
+          const nextVal = Math.max(0, (state[key] || 0) + delta);
+          state[key] = nextVal;
+
+          // 対応スライダーにも反映
+          const matchingPair = sliderMap.find(([, k]) => k === key);
+          if (matchingPair) {
+            const sld = document.getElementById(matchingPair[0]);
+            sld.value = Math.min(Number(sld.max), nextVal);
+          }
+          updateAllUI();
+        });
+      });
+
+      // イベントカードタップで編集モーダル
+      document.getElementById('eventCardList').addEventListener('click', (e) => {
+        const card = e.target.closest('[data-edit-event-id]');
+        if (!card) return;
+        const ev = state.events.find(item => item.id === card.dataset.editEventId);
+        if (ev) openEventModal(ev);
+      });
+
+      // イベント追加・保存・削除
+      document.getElementById('openAddEventBtn').addEventListener('click', () => openEventModal(null));
+      document.getElementById('closeEventModalBtn').addEventListener('click', closeEventModal);
+      document.getElementById('eventCost').addEventListener('input', updateModalPreviews);
+      document.getElementById('eventIncome').addEventListener('input', updateModalPreviews);
+
+      document.getElementById('eventForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById('eventFormError');
+        const id = document.getElementById('eventId').value;
+        const name = document.getElementById('eventName').value.trim();
+        const category = document.getElementById('eventCategory').value;
+        const month = parseInt(document.getElementById('eventMonth').value, 10);
+        const cost = Number(document.getElementById('eventCost').value);
+        const income = Number(document.getElementById('eventIncome').value) || 0;
+
+        if (!name || isNaN(month) || month < 1 || month > 36 || isNaN(cost) || cost < 0) {
+          errBox.textContent = 'イベント名・時期（1〜36ヶ月）・金額を正しく入力してください。';
+          errBox.classList.remove('hidden');
+          return;
+        }
+
+        if (id) {
+          const idx = state.events.findIndex(item => item.id === id);
+          if (idx !== -1) {
+            state.events[idx] = { id, name, category, month, cost, income };
+            selectedReverseEventId = id;
+            inspectedMonth = month;
+            showToast(`「${name}」を更新しました`);
+          }
+        } else {
+          const newId = 'evt-' + Date.now();
+          state.events.push({ id: newId, name, category, month, cost, income });
+          selectedReverseEventId = newId;
+          inspectedMonth = month;
+          showToast(`「${name}」を追加しました`);
+        }
+
+        closeEventModal();
+        updateAllUI();
+      });
+
+      document.getElementById('deleteEventInModalBtn').addEventListener('click', () => {
+        const id = document.getElementById('eventId').value;
+        const target = state.events.find(item => item.id === id);
+        if (!target) return;
+        state.events = state.events.filter(item => item.id !== id);
+        closeEventModal();
+        updateAllUI();
+        showToast(`「${target.name}」を削除しました`);
+      });
+
+      // 逆算対象セレクト
+      document.getElementById('reverseCalcEventSelect').addEventListener('change', (e) => {
+        selectedReverseEventId = e.target.value;
+        updateAllUI();
+      });
+
+      // 支出記録モーダル開閉・登録・削除
+      const expenseModal = document.getElementById('expenseModal');
+      document.getElementById('openAddExpenseBtn').addEventListener('click', () => {
+        document.getElementById('expenseAmount').value = '';
+        document.getElementById('expenseMemo').value = '';
+        document.getElementById('expenseDate').value = new Date().toISOString().slice(0, 10);
+        expenseModal.classList.remove('hidden');
+        expenseModal.classList.add('flex');
+      });
+      document.getElementById('closeExpenseModalBtn').addEventListener('click', () => {
+        expenseModal.classList.add('hidden');
+        expenseModal.classList.remove('flex');
+      });
+      document.getElementById('expenseForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const amount = Number(document.getElementById('expenseAmount').value);
+        const category = document.getElementById('expenseCategory').value;
+        const date = document.getElementById('expenseDate').value || new Date().toISOString().slice(0, 10);
+        const memo = document.getElementById('expenseMemo').value.trim();
+        if (!amount || amount <= 0) return;
+
+        state.expenseLogs.unshift({
+          id: 'log-' + Date.now(),
+          date,
+          category,
+          amount,
+          memo
+        });
+        expenseModal.classList.add('hidden');
+        expenseModal.classList.remove('flex');
+        updateAllUI();
+        showToast(`${formatYen(amount)} の支出を記録しました`);
+      });
+      document.getElementById('expenseLogList').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('button[data-delete-expense-id]');
+        if (!delBtn) return;
+        const id = delBtn.dataset.deleteExpenseId;
+        state.expenseLogs = state.expenseLogs.filter(item => item.id !== id);
+        updateAllUI();
+        showToast('支出記録を削除しました');
+      });
+      document.getElementById('clearExpensesBtn').addEventListener('click', () => {
+        if (!state.expenseLogs.length) return;
+        state.expenseLogs = [];
+        updateAllUI();
+        showToast('今月の支出記録をクリアしました');
+      });
+
+      // バックアップ書き出し・読み込み
+      document.getElementById('exportBackupBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kakei_simulator_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('バックアップファイルを書き出しました');
+      });
+      document.getElementById('importBackupInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const loaded = JSON.parse(String(ev.target?.result || '{}'));
+            state = {
+              ...JSON.parse(JSON.stringify(INITIAL_STATE)),
+              ...loaded,
+              expenseLogs: Array.isArray(loaded.expenseLogs) ? loaded.expenseLogs : [],
+              events: Array.isArray(loaded.events) ? loaded.events : INITIAL_STATE.events
+            };
+            syncSlidersFromState();
+            updateAllUI();
+            showToast('バックアップデータを復元しました');
+          } catch (err) {
+            showToast('ファイルの読み込みに失敗しました');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      // リセットモーダル
+      const resetModal = document.getElementById('resetModal');
+      document.getElementById('openResetModalBtn').addEventListener('click', () => {
+        resetModal.classList.remove('hidden');
+        resetModal.classList.add('flex');
+      });
+      document.getElementById('cancelResetBtn').addEventListener('click', () => {
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+      });
+      document.getElementById('confirmResetBtn').addEventListener('click', () => {
+        state = JSON.parse(JSON.stringify(INITIAL_STATE));
+        localStorage.removeItem(STORAGE_KEY);
+        inspectedMonth = 12;
+        selectedReverseEventId = 'evt-2';
+        syncSlidersFromState();
+
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        updateAllUI();
+        showToast('初期サンプルに戻しました');
+      });
+    }
+
+    function syncSlidersFromState() {
+      document.getElementById('incomeSlider').value = state.income;
+      document.getElementById('nisaSlider').value = state.nisaMonthly;
+      document.getElementById('expHousingSlider').value = state.expHousing;
+      document.getElementById('expFoodSlider').value = state.expFood;
+      document.getElementById('expMiscSlider').value = state.expMisc;
+      document.getElementById('initialCashSlider').value = state.initialCash;
+      document.getElementById('safetyLineSlider').value = state.safetyLine;
+      document.getElementById('toggleNisaOverlay').checked = Boolean(state.showNisaOverlay);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      syncSlidersFromState();
+      bindEvents();
+      updateAllUI();
+    });
+  </script>
+</body>
+</html>
